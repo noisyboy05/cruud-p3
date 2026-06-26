@@ -1,0 +1,4 @@
+export enum MedicamentoAlertaEstado {
+  STOCK_CRITICO = 'STOCK_CRITICO',
+  VENCIMIENTO_PROXIMO = 'VENCIMIENTO_PROXIMO',
+}

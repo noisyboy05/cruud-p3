@@ -1,0 +1,1 @@
+-- PharmaDash Foundation: empty schema (no business models in Phase 1).

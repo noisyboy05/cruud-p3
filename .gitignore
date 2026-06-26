@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+frontend/dist/
+
+# Environment
+.env
+backend/.env
+
+# Angular
+frontend/.angular/
+frontend/.sass-cache/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Prisma
+backend/prisma/*.db
+
+# Coverage
+coverage/
