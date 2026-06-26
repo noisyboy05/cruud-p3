@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Categoria {
+  id           String        @id @default(uuid())
+  nombre       String        @unique
+  activa       Boolean       @default(true)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  medicamentos Medicamento[]
+
+  @@map("categorias")
+}
+
+model Medicamento {
+  id             String    @id @default(uuid())
+  sku            String    @unique
+  nombre         String
+  categoriaId    String    @map("categoria_id")
+  categoria      Categoria @relation(fields: [categoriaId], references: [id])
+  stock          Int
+  precio         Decimal   @db.Decimal(10, 2)
+  fechaCaducidad DateTime  @map("fecha_caducidad") @db.Date
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  ventaLineas   VentaLinea[]
+
+  @@index([nombre])
+  @@index([categoriaId])
+  @@index([deletedAt])
+  @@map("medicamentos")
+}
+
+model Venta {
+  id     String       @id @default(uuid())
+  fecha  DateTime     @default(now())
+  total  Decimal      @db.Decimal(10, 2)
+  lineas VentaLinea[]
+
+  @@index([fecha])
+  @@map("ventas")
+}
+
+model VentaLinea {
+  id             String      @id @default(uuid())
+  ventaId        String      @map("venta_id")
+  venta          Venta       @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  medicamentoId  String      @map("medicamento_id")
+  medicamento    Medicamento @relation(fields: [medicamentoId], references: [id])
+  cantidad       Int
+  precioUnitario Decimal     @map("precio_unitario") @db.Decimal(10, 2)
+  subtotal       Decimal     @db.Decimal(10, 2)
+
+  @@index([medicamentoId])
+  @@index([ventaId])
+  @@map("venta_lineas")
+}

@@ -1,0 +1,91 @@
+.shell {
+  min-height: 100vh;
+  background: var(--pd-bg);
+}
+
+.main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .main {
+    margin-left: var(--pd-sidebar-width);
+  }
+}
+
+.content {
+  flex: 1;
+  padding: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .content {
+    padding: 1.75rem 2rem 2rem;
+  }
+}
+
+.content-inner {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.dashboard-copilot {
+  --pd-ai-panel-width: 400px;
+}
+
+@media (min-width: 768px) {
+  .dashboard-copilot .main {
+    margin-right: var(--pd-ai-panel-width);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .dashboard-copilot {
+    --pd-ai-panel-width: 340px;
+  }
+}
+
+.dashboard-copilot .content {
+  height: calc(100vh - var(--pd-header-height));
+  overflow: hidden;
+}
+
+.dashboard-copilot .content-inner {
+  max-width: none;
+  height: 100%;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.ai-copilot-panel {
+  position: fixed;
+  top: var(--pd-header-height);
+  right: 0;
+  z-index: 20;
+  height: calc(100vh - var(--pd-header-height));
+}
+
+@media (max-width: 767px) {
+  .dashboard-copilot .main {
+    margin-right: 0;
+  }
+
+  .dashboard-copilot .content {
+    height: auto;
+    overflow: visible;
+    padding-bottom: calc(min(78vh, 640px) + 1rem);
+  }
+
+  .dashboard-copilot .content-inner {
+    height: auto;
+    overflow: visible;
+  }
+
+  .ai-copilot-panel {
+    top: auto;
+    height: auto;
+  }
+}
