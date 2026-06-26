@@ -5,6 +5,7 @@ import {
   createCategoriasRouter,
   createMedicamentosRouter,
 } from '../../medicamentos/infrastructure/http/medicamentos.routes';
+import { createAIRouter } from '../../ai/infrastructure/http/ai.routes';
 import { createDashboardRouter } from '../../dashboard/infrastructure/http/dashboard.routes';
 import { createVentasRouter } from '../../ventas/infrastructure/http/ventas.routes';
 import { loadConfig } from '../../shared/config/env';
@@ -23,6 +24,7 @@ export function createServer(): Express {
   app.use('/api/categorias', createCategoriasRouter());
   app.use('/api/ventas', createVentasRouter());
   app.use('/api/dashboard', createDashboardRouter());
+  app.use('/api/ai', createAIRouter());
 
   app.use(errorHandler);
 

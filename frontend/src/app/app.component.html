@@ -1,4 +1,4 @@
-<div class="shell">
+<div class="shell" [class.dashboard-copilot]="isDashboard()">
   <app-sidebar [mobileOpen]="sidebarOpen()" (navigate)="closeSidebar()" />
 
   <div class="main">
@@ -10,4 +10,8 @@
       </div>
     </main>
   </div>
+
+  @if (isDashboard()) {
+    <app-ai-insights-panel class="ai-copilot-panel" />
+  }
 </div>

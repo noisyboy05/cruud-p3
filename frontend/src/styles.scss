@@ -230,3 +230,15 @@ a {
     background-position: -200% 0;
   }
 }
+
+.ai-insights-dialog .mat-mdc-dialog-surface {
+  border-radius: var(--pd-radius-xl);
+  padding: 0;
+}
+
+.ai-insights-dialog .markdown p {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--pd-text-secondary);
+}
