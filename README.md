@@ -1,15 +1,30 @@
 ﻿# PharmaDash
 
-Sistema Full Stack de gestión farmacéutica — prueba técnica PharmaDash.
+Sistema Full Stack de gestión farmacéutica: inventario, ventas, dashboard analítico y copiloto operativo con IA.
 
-## Documentación de gobernanza
+## Visión general
 
-| Documento | Descripción |
-|-----------|-------------|
-| `00_RULES.md` | Reglas de proceso |
-| `01_MASTER_PROMPT.md` | Marco maestro |
-| `ARCHITECTURE_DECISION_RECORD.md` | Arquitectura (ADR v1.2, decisiones D-01 a D-11) |
-| `docs/Prueba_pharmaDash.pdf` | Especificación oficial |
+PharmaDash centraliza la operación de una farmacia en una sola aplicación web. El backend expone una API REST con reglas de negocio en el dominio; el frontend presenta datos y alertas sin recalcular lógica crítica.
+
+```mermaid
+flowchart LR
+  subgraph Cliente
+    FE[Angular 19 SPA]
+  end
+
+  subgraph API
+    BE[Express 5 API]
+  end
+
+  subgraph Datos
+    PG[(PostgreSQL)]
+    OR[OpenRouter]
+  end
+
+  FE -->|HTTP /api| BE
+  BE --> PG
+  BE -.->|opcional| OR
+```
 
 ## Stack tecnológico
 
@@ -17,44 +32,180 @@ Sistema Full Stack de gestión farmacéutica — prueba técnica PharmaDash.
 |------|------------|
 | Frontend | Angular 19 (Standalone), Angular Material, Chart.js, TypeScript strict |
 | Backend | Node.js, Express 5, TypeScript strict, Arquitectura Hexagonal |
-| Base de datos | PostgreSQL (local, sin Docker) |
+| Base de datos | PostgreSQL |
 | ORM | Prisma |
-| Tests backend | Vitest (domain services + use cases críticos) |
+| IA | OpenRouter (compatible OpenAI API) con fallback Mock |
+| Tests backend | Vitest |
 | Calidad | ESLint, Prettier |
 
-## Arquitectura
+## Arquitectura del sistema
 
-Monorepo con dos paquetes: `backend/` y `frontend/`.
+Monorepo con dos paquetes independientes: `backend/` y `frontend/`.
 
-### Backend (hexagonal)
+### Vista hexagonal (backend)
+
+```mermaid
+flowchart TB
+  subgraph Infrastructure
+    HTTP[Controllers / Routes]
+    PRISMA[Prisma Repositories]
+  end
+
+  subgraph Application
+    UC[Use Cases]
+    DTO[DTOs / Mappers]
+  end
+
+  subgraph Domain
+    ENT[Entities / Value Objects]
+    SVC[Domain Services]
+    PORTS[Ports]
+  end
+
+  HTTP --> UC
+  UC --> PORTS
+  UC --> SVC
+  UC --> ENT
+  PRISMA -.->|implementa| PORTS
+```
+
+Cada módulo vertical sigue el mismo patrón:
+
+```
+application/   → use cases, DTOs, mappers
+infrastructure/ → HTTP, persistencia Prisma
+domain/          → entidades, reglas, puertos compartidos
+```
+
+### Módulos backend
 
 ```
 src/
 ├── domain/           Entidades, VOs, errores, domain services, puertos
-├── medicamentos/     Módulo Inventario (CRUD + categorías)
-├── ventas/           Módulo Ventas (ProcessVenta)
-├── dashboard/        Módulo Dashboard (KPIs + Top 5, solo lectura)
+├── medicamentos/     Inventario (CRUD + categorías)
+├── ventas/           Registro de ventas (ProcessVenta)
+├── dashboard/        KPIs + Top 5 (solo lectura)
+├── ai/               Análisis ejecutivo con IA (desacoplado)
 ├── infrastructure/   HTTP server, Prisma client
 └── shared/           Config, mappers HTTP
 ```
 
-Cada módulo vertical sigue: `application/` (use cases, DTOs) → `infrastructure/` (HTTP, Prisma).
-
-### Frontend (feature modules)
+### Módulos frontend
 
 ```
 src/app/features/
-├── inventory/    Medicamentos (listado, filtros, CRUD, alertas)
+├── inventory/    Medicamentos — listado, filtros, CRUD, alertas
 ├── sales/        Venta rápida con carrito
-└── dashboard/    KPIs + gráfico Top 5
+└── dashboard/    KPIs, gráfico Top 5, panel AI Operational Insights
 ```
 
-El frontend **no recalcula** estados de negocio (D-10): solo presenta `alertas` recibidas del API.
+El frontend **no recalcula** estados de negocio: solo presenta `alertas` y métricas recibidas del API.
+
+## Flujos principales
+
+### Venta con actualización de inventario
+
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant FE as Frontend
+  participant API as POST /api/ventas
+  participant UC as ProcessVentaUseCase
+  participant DB as PostgreSQL
+
+  U->>FE: Procesar venta
+  FE->>API: lineas[{ medicamentoId, cantidad }]
+  API->>UC: execute()
+  UC->>UC: Validar stock (dominio)
+  UC->>DB: Transacción Prisma
+  Note over DB: venta + líneas + descuento stock
+  DB-->>UC: OK
+  UC-->>API: VentaRegistrada
+  API-->>FE: 200 + total
+```
+
+### AI Operational Insights
+
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant FE as Dashboard Panel
+  participant API as GET /api/ai/insights
+  participant UC as AIInsightUseCase
+  participant CTX as AIContextLoader
+  participant AI as AIProvider
+
+  U->>FE: Generar análisis
+  FE->>API: GET /api/ai/insights
+  API->>UC: execute()
+  UC->>CTX: Cargar KPIs, inventario, top ventas
+  CTX->>UC: contexto real (BD)
+  UC->>AI: generateInsight(context)
+  alt OPENROUTER_API_KEY configurada
+    AI-->>UC: análisis (OpenRouter)
+  else sin API key
+    AI-->>UC: análisis (Mock)
+  end
+  UC-->>API: { analysis, provider }
+  API-->>FE: 200
+```
+
+El módulo `ai/` es **completamente desacoplado**: no modifica inventario, ventas ni dashboard existente.
+
+## Modelo de datos
+
+```mermaid
+erDiagram
+  Categoria ||--o{ Medicamento : tiene
+  Medicamento ||--o{ VentaLinea : vendido_en
+  Venta ||--|{ VentaLinea : contiene
+
+  Categoria {
+    uuid id
+    string nombre
+    boolean activa
+  }
+
+  Medicamento {
+    uuid id
+    string sku
+    string nombre
+    int stock
+    decimal precio
+    date fechaCaducidad
+    datetime deletedAt
+  }
+
+  Venta {
+    uuid id
+    datetime fecha
+    decimal total
+  }
+
+  VentaLinea {
+    uuid id
+    int cantidad
+    decimal precioUnitario
+    decimal subtotal
+  }
+```
+
+## Reglas de negocio clave
+
+| Regla | Descripción |
+|-------|-------------|
+| RN-01 | SKU único por medicamento |
+| RN-02 | No vender sin stock suficiente |
+| RN-03 | Stock crítico cuando `stock < 10` |
+| RN-04 | Vencimiento próximo cuando faltan ≤ 30 días |
+| RNF-03 | Venta atómica: registro + descuento de stock en una transacción |
+
+Los estados `STOCK_CRITICO` y `VENCIMIENTO_PROXIMO` se calculan en `MedicamentoEstadoService` (dominio).
 
 ## Prerrequisitos
 
 - Node.js 20+
-- PostgreSQL instalado y en ejecución
+- PostgreSQL en ejecución
 - npm
 
 ## Instalación y ejecución
@@ -74,7 +225,7 @@ copy .env.example .env
 
 Ajustar `DATABASE_URL` en `.env`:
 
-```
+```env
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/pharmadash?schema=public"
 ```
 
@@ -86,7 +237,16 @@ npm run prisma:seed
 npm run dev
 ```
 
-API en `http://localhost:3000`
+API disponible en `http://localhost:3000`
+
+**IA (opcional)** — en `backend/.env`:
+
+```env
+OPENROUTER_API_KEY=sk-or-v1-tu-clave
+OPENROUTER_MODEL=deepseek/deepseek-chat-v3-0324
+```
+
+Sin `OPENROUTER_API_KEY` el sistema usa `MockAIProvider` automáticamente.
 
 ### 3. Frontend
 
@@ -96,7 +256,7 @@ npm install
 npm start
 ```
 
-App en `http://localhost:4200`
+App disponible en `http://localhost:4200`
 
 > Ambos servidores deben estar activos. CORS configurado para `http://localhost:4200`.
 
@@ -109,11 +269,12 @@ App en `http://localhost:4200`
 | GET | `/api/medicamentos/:id` | Detalle |
 | POST | `/api/medicamentos` | Crear |
 | PUT | `/api/medicamentos/:id` | Actualizar |
-| DELETE | `/api/medicamentos/:id` | Eliminar (soft si tiene ventas) |
+| DELETE | `/api/medicamentos/:id` | Eliminar (soft delete si tiene ventas) |
 | GET | `/api/categorias` | Catálogo de categorías |
 | POST | `/api/ventas` | Registrar venta multi-línea |
 | GET | `/api/dashboard/kpis` | KPIs del día |
 | GET | `/api/dashboard/top-medicamentos` | Top medicamentos vendidos (`limit`, default 5) |
+| GET | `/api/ai/insights` | Análisis ejecutivo con IA |
 
 ## Scripts útiles
 
@@ -131,70 +292,40 @@ App en `http://localhost:4200`
 
 > **Seed:** elimina ventas y medicamentos existentes antes de cargar datos demo. Seguro para re-ejecutar en desarrollo.
 
-## Módulos implementados
+### Frontend
 
-| Módulo | Rutas FE | Estado |
-|--------|----------|--------|
-| Inventario | `/medicamentos` | Cerrado |
-| Ventas | `/ventas` | Cerrado |
-| Dashboard | `/dashboard` | Cerrado |
+| Script | Descripción |
+|--------|-------------|
+| `npm start` | Servidor de desarrollo |
+| `npm run build` | Build de producción |
+| `npm run lint` | ESLint |
+
+## Módulos de la aplicación
+
+| Módulo | Ruta | Descripción |
+|--------|------|-------------|
+| Inventario | `/medicamentos` | CRUD, filtros, alertas de stock y vencimiento |
+| Ventas | `/ventas` | Punto de venta con carrito |
+| Dashboard | `/dashboard` | KPIs, gráfico Top 5, copiloto AI |
+| AI Insights | Panel en Dashboard | Análisis ejecutivo on-demand |
 
 ## Testing
 
 ```bash
-# Backend — reglas de dominio y use cases críticos
+# Backend
 cd backend && npm test
 
-# Frontend — lint y build
+# Frontend
 cd frontend && npm run lint && npm run build
 ```
 
-## Fases del proyecto
+## Documentación adicional
 
-| Fase | Estado |
-|------|--------|
-| Fase 0 — Análisis + ADR | Cerrada |
-| Fase 1 — Foundation | Cerrada |
-| Fase 2 — Dominio | Cerrada |
-| Módulo Inventario E2E | Cerrado |
-| Módulo Ventas E2E | Cerrado |
-| Módulo Dashboard E2E | Cerrado |
-| Fase de cierre | Cerrada |
-
-## Preguntas probables de sustentación
-
-1. **¿Por qué arquitectura hexagonal?** Separa reglas de negocio (RN-01 a RN-04) de HTTP y Prisma; facilita pruebas y sustentación por capas.
-2. **¿Dónde viven los estados STOCK_CRITICO y VENCIMIENTO_PROXIMO?** En `MedicamentoEstadoService` (dominio). El frontend solo muestra badges (D-10).
-3. **¿Cómo garantizan consistencia en ventas (RNF-03)?** `ProcessVentaUseCase` valida en dominio; `PrismaVentaTransactionRepository` ejecuta venta + líneas + descuento de stock en una transacción Prisma.
-4. **¿Qué pasa si el stock no alcanza (RN-02)?** Se lanza `StockInsuficienteError` → HTTP 422; no se modifica inventario.
-5. **¿Por qué soft delete en medicamentos con ventas (D-05)?** Preserva integridad referencial del historial de `venta_lineas`.
-6. **¿Por qué un use case por operación de escritura (D-11)?** `CreateMedicamento`, `UpdateMedicamento`, `DeleteMedicamento` y `ProcessVenta` son independientes; evita acoplamiento de orquestación.
-7. **¿Cómo se calculan los ingresos del día (RF-07, D-09)?** `SUM(ventas.total)` filtrado por rango del día actual del servidor.
-8. **¿Cuál es el alcance del Top 5 (D-03)?** Histórico completo de `venta_lineas`, no solo el día actual.
-9. **¿Por qué PostgreSQL y no MongoDB?** Transacciones ACID, FK, UNIQUE para SKU (RN-01) y consistencia inventario-ventas.
-10. **¿Cómo se evita duplicar lógica de categorías (D-06)?** Catálogo formal `Categoria` con `GET /api/categorias`; medicamento referencia `categoriaId`.
-
-## Checklist de requisitos (documento oficial)
-
-| ID | Requisito | Estado |
-|----|-----------|--------|
-| RF-01 | Listado paginado de medicamentos | Cumplido |
-| RF-02 | Filtros por nombre y categoría | Cumplido |
-| RF-03 | CRUD de medicamentos | Cumplido |
-| RF-04 | Alertas visuales stock crítico / vencimiento | Cumplido |
-| RF-05 | Registro de ventas | Cumplido |
-| RF-06 | Actualización de inventario al vender | Cumplido |
-| RF-07 | KPIs del dashboard | Cumplido |
-| RF-08 | Top 5 medicamentos + gráfico | Cumplido |
-| RN-01 | SKU único | Cumplido |
-| RN-02 | Validación de stock en venta | Cumplido |
-| RN-03 | Stock crítico (< 10) | Cumplido |
-| RN-04 | Vencimiento próximo (≤ 30 días) | Cumplido |
-| RNF-01 | Angular + Node + TypeScript | Cumplido |
-| RNF-02 | PostgreSQL relacional | Cumplido |
-| RNF-03 | Transaccionalidad en ventas | Cumplido |
-| RNF-04 | Validación de entrada | Cumplido |
+| Documento | Descripción |
+|-----------|-------------|
+| `ARCHITECTURE_DECISION_RECORD.md` | Decisiones de arquitectura (ADR) |
+| `docs/Prueba_pharmaDash.pdf` | Especificación funcional original |
 
 ---
 
-PharmaDash — Prueba técnica Full Stack.
+PharmaDash — Gestión farmacéutica Full Stack.
